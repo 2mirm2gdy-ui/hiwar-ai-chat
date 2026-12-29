@@ -1,0 +1,48 @@
+name: Publish APK Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Workflow run ID containing hiwar-ai-release-apk artifact'
+        required: true
+      tag:
+        description: 'Release tag name'
+        required: true
+        default: 'v1.0.1'
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built APK artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          gh run download "${{ inputs.run_id }}" -R "${{ github.repository }}" -n hiwar-ai-release-apk -D dist
+          ls -lh dist/app-release.apk
+
+      - name: Create GitHub Release and upload APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ inputs.tag }}"
+          gh release delete "$TAG" -R "${{ github.repository }}" --yes 2>/dev/null || true
+          for i in 1 2 3; do
+            if gh release create "$TAG" dist/app-release.apk \
+              -R "${{ github.repository }}" \
+              --title "حوار AI $TAG" \
+              --notes "الإصدار الأول من تطبيق **حوار AI** — شات بوت عربي مفتوح المصدر لأندرويد." \
+              --latest; then
+              exit 0
+            fi
+            echo "Attempt $i failed, retrying..."
+            gh release delete "$TAG" -R "${{ github.repository }}" --yes 2>/dev/null || true
+            sleep 8
+          done
+          exit 1

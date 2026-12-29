@@ -3,6 +3,12 @@ name: Build Android APK
 on:
   push:
     branches: [ main, master ]
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'test/**'
   workflow_dispatch:
 
 permissions:
@@ -47,10 +53,20 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: حوار AI v1.0.${{ github.run_number }}
-          files: build/app/outputs/flutter-apk/app-release.apk
-          make_latest: 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          for i in 1 2 3; do
+            if gh release create "$TAG" "$APK" \
+              --title "حوار AI $TAG" \
+              --notes "تطبيق **حوار AI** — شات بوت عربي مفتوح المصدر لأندرويد." \
+              --latest; then
+              exit 0
+            fi
+            echo "Retry $i failed, waiting before next attempt..."
+            gh release delete "$TAG" --yes 2>/dev/null || true
+            sleep 10
+          done
+          exit 1
